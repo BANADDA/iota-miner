@@ -18,11 +18,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-venv python3-pip git curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# (Optional) create non-root user
+# Copy entrypoint first and set permissions while still root
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+# Create non-root user
 RUN useradd -ms /bin/bash miner
 WORKDIR /app
 COPY . /app
-RUN chown -R miner:miner /app
+
+# Set permissions while still root
+RUN chmod +x /app/setup.sh || true && \
+    chmod +x /app/start_miner.sh || true && \
+    chown -R miner:miner /app
+
+# Switch to non-root user
 USER miner
 
 # Python venv for the miner
@@ -31,13 +41,6 @@ RUN python3 -m venv /app/.venv && . /app/.venv/bin/activate && \
     # Install bittensor CLI and miner deps if any
     pip install "bittensor" && \
     if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-
-# Ensure scripts are executable
-RUN chmod +x /app/setup.sh || true && chmod +x /app/start_miner.sh || true
-
-# Entrypoint: runs setup (idempotent) then the miner in foreground
-COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
 
 ENV PATH="/app/.venv/bin:${PATH}"
 
